@@ -4,7 +4,10 @@ import (
 	"Study/Todo/internal/dbservice"
 	"context"
 	"fmt"
+	"log"
+	"net/http"
 
+	"github.com/gorilla/mux"
 	"github.com/joho/godotenv"
 )
 
@@ -25,5 +28,17 @@ func main() {
 		return
 	}
 	defer pool.Close()
+
+	h := dbservice.NewHandler(pool)
+
+	r := mux.NewRouter()
+	r.HandleFunc("/tasks", h.ListTasks).Methods("GET")
+	r.HandleFunc("/tasks", h.CreateTask).Methods("POST")
+	r.HandleFunc("/tasks", h.DoneTask).Methods("PATCH").Queries("id", "{id}")
+	r.HandleFunc("/tasks", h.DeleteTask).Methods("DELETE").Queries("id", "{id}")
+
+	if err := http.ListenAndServe(":8081", r); err != nil {
+		log.Printf("failed to start server: %v", err)
+	}
 
 }
