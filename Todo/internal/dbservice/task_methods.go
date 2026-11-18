@@ -29,6 +29,7 @@ func ListTasks(ctx context.Context, pool *pgxpool.Pool) ([]*Task, error) {
 	sqlQuery := `
 	SELECT id, name, description, completed, created_at, completed_at 
 	FROM tasks
+	ORDER BY id
 	`
 	rows, err := pool.Query(ctx, sqlQuery)
 	if err != nil {
