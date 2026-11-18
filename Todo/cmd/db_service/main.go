@@ -2,6 +2,7 @@ package main
 
 import (
 	"Study/Todo/internal/dbservice"
+	"Study/Todo/internal/logger"
 	"context"
 	"fmt"
 	"log"
@@ -21,6 +22,14 @@ func main() {
 		fmt.Println("Env load err:", err)
 		return
 	}
+
+	loggFunc, file, err := logger.NewLogger("db")
+	if err != nil {
+		fmt.Println("logger load err:", err)
+		return
+	}
+
+	defer file.Close()
 
 	pool, err := dbservice.CreatePool(dbctx)
 	if err != nil {
