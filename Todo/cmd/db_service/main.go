@@ -5,7 +5,6 @@ import (
 	"Study/Todo/internal/logger"
 	"context"
 	"fmt"
-	"log"
 	"net/http"
 
 	"github.com/gorilla/mux"
@@ -23,7 +22,7 @@ func main() {
 		return
 	}
 
-	loggFunc, file, err := logger.NewLogger("db")
+	lg, file, err := logger.NewLogger("db")
 	if err != nil {
 		fmt.Println("logger load err:", err)
 		return
@@ -33,12 +32,12 @@ func main() {
 
 	pool, err := dbservice.CreatePool(dbctx)
 	if err != nil {
-		fmt.Println("Failed create pool:", err)
+		lg.Error("Failed create pool", "err", err)
 		return
 	}
 	defer pool.Close()
 
-	h := dbservice.NewHandler(pool)
+	h := dbservice.NewHandler(pool, lg)
 
 	r := mux.NewRouter()
 	r.HandleFunc("/tasks", h.ListTasks).Methods("GET")
@@ -46,8 +45,8 @@ func main() {
 	r.HandleFunc("/tasks", h.DoneTask).Methods("PATCH").Queries("id", "{id}")
 	r.HandleFunc("/tasks", h.DeleteTask).Methods("DELETE").Queries("id", "{id}")
 
-	if err := http.ListenAndServe(":8081", r); err != nil {
-		log.Printf("failed to start server: %v", err)
+	if err := http.ListenAndServe(":8081", logger.Logging(r, lg)); err != nil {
+		lg.Error("failed to start server", "err", err)
 	}
 
 }

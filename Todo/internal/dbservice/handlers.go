@@ -3,7 +3,7 @@ package dbservice
 import (
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -12,11 +12,13 @@ import (
 
 type Handler struct {
 	pool *pgxpool.Pool
+	lg   *slog.Logger
 }
 
-func NewHandler(pool *pgxpool.Pool) *Handler {
+func NewHandler(pool *pgxpool.Pool, lg *slog.Logger) *Handler {
 	return &Handler{
 		pool: pool,
+		lg:   lg,
 	}
 }
 
@@ -24,35 +26,36 @@ func (h *Handler) ListTasks(w http.ResponseWriter, r *http.Request) {
 	tasks, err := ListTasks(r.Context(), h.pool)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
-		log.Printf("err list tasks: %v", err)
+		h.lg.Error("err list tasks", "err", err)
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 
 	if err := json.NewEncoder(w).Encode(tasks); err != nil {
-		log.Printf("encode tasks: %v", err)
+		h.lg.Error("encode tasks", "err", err)
 	}
 }
 
 func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
 	var task CreateTaskRequest
 	if err := json.NewDecoder(r.Body).Decode(&task); err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		log.Printf("failed decode request: %v", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		h.lg.Error("failed decode request", "err", err)
 		return
 	}
 
 	newTask, err := NewTask(task.Name, task.Description)
 	if err != nil {
 		w.WriteHeader(http.StatusBadRequest)
-		log.Printf("failed validate task: %v", err)
+		h.lg.Info("failed validate task", "err", err)
 		return
 	}
 
 	if err := CreateTask(r.Context(), h.pool, newTask.Name, newTask.Description, newTask.Completed, newTask.CreatedAt); err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
-		log.Printf("err create task: %v", err)
+		h.lg.Error("err create task", "err", err)
+
 		return
 	}
 
@@ -68,18 +71,19 @@ func (h *Handler) DeleteTask(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.Atoi(idStr)
 	if err != nil {
 		w.WriteHeader(http.StatusBadRequest)
-		log.Printf("err convert id: %v", err)
+		h.lg.Info("err convert id", "err", err)
 		return
 	}
 
 	if err := DeleteTask(r.Context(), h.pool, id); err != nil {
 		if errors.Is(err, ErrTaskNotFound) {
 			w.WriteHeader(http.StatusNotFound)
-			log.Printf("task not found: %v", err)
+			h.lg.Info("task not found", "err", err, "id", id)
 			return
 		}
 		w.WriteHeader(http.StatusInternalServerError)
-		log.Printf("failed delete task: %v", err)
+		h.lg.Error("failed delete task", "err", err, "id", id)
+
 		return
 	}
 
@@ -94,18 +98,18 @@ func (h *Handler) DoneTask(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.Atoi(idStr)
 	if err != nil {
 		w.WriteHeader(http.StatusBadRequest)
-		log.Printf("err convert id: %v", err)
+		h.lg.Info("err convert id", "err", err)
 		return
 	}
 
 	if err := DoneTask(r.Context(), h.pool, id); err != nil {
 		if errors.Is(err, ErrTaskNotFound) {
 			w.WriteHeader(http.StatusNotFound)
-			log.Printf("task not found: %v", err)
+			h.lg.Info("task not found", "err", err, "id", id)
 			return
 		}
 		w.WriteHeader(http.StatusInternalServerError)
-		log.Printf("failed update task: %v", err)
+		h.lg.Error("failed update task", "err", err, "id", id)
 		return
 	}
 

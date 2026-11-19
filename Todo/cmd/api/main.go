@@ -4,7 +4,6 @@ import (
 	"Study/Todo/internal/api"
 	"Study/Todo/internal/logger"
 	"fmt"
-	"log"
 	"net/http"
 	"os"
 
@@ -19,7 +18,7 @@ func main() {
 		return
 	}
 
-	loggFunc, file, err := logger.NewLogger("db")
+	lg, file, err := logger.NewLogger("api")
 	if err != nil {
 		fmt.Println("logger load err:", err)
 		return
@@ -28,7 +27,7 @@ func main() {
 	defer file.Close()
 
 	url := os.Getenv("DB_SERVICE_URL")
-	a := api.NewHandler(url)
+	a := api.NewHandler(url, lg)
 
 	r := mux.NewRouter()
 	r.HandleFunc("/list", a.ListTasks).Methods("GET")
@@ -36,7 +35,7 @@ func main() {
 	r.HandleFunc("/done", a.DoneTask).Methods("PATCH").Queries("id", "{id}")
 	r.HandleFunc("/delete", a.DeleteTask).Methods("DELETE").Queries("id", "{id}")
 
-	if err := http.ListenAndServe(":8080", r); err != nil {
-		log.Printf("failed to start server: %v", err)
+	if err := http.ListenAndServe(":8080", logger.Logging(r, lg)); err != nil {
+		lg.Error("failed to start server", "err", err)
 	}
 }
