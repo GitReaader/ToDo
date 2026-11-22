@@ -16,10 +16,10 @@ type Task struct {
 
 func NewTask(name string, description string) (*Task, error) {
 	if name == "" {
-		return nil, errors.New("Empty name")
+		return nil, errors.New("empty name")
 	}
 	if description == "" {
-		return nil, errors.New("Empty description")
+		return nil, errors.New("empty description")
 	}
 
 	return &Task{

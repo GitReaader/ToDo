@@ -1,5 +1,5 @@
 # Makefile
-.PHONY: test run api-run db-run lint
+.PHONY: test run lint
 
 test:
 	go test ./... 
