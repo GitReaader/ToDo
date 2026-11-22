@@ -1,23 +1,18 @@
 package main
 
 import (
-	"Study/Todo/internal/api"
-	"Study/Todo/internal/logger"
+	"ToDo/internal/api"
+	"ToDo/internal/logger"
 	"fmt"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/gorilla/mux"
 	"github.com/joho/godotenv"
 )
 
 func main() {
-	err := godotenv.Load()
-	if err != nil {
-		fmt.Println("Env load err:", err)
-		return
-	}
-
 	lg, file, err := logger.NewLogger("api")
 	if err != nil {
 		fmt.Println("logger load err:", err)
@@ -26,8 +21,16 @@ func main() {
 
 	defer file.Close()
 
+	_ = godotenv.Load()
+	if os.Getenv("DB_SERVICE_URL") == "" {
+		lg.Error("failed get env data, empty", "var", "DB_SERVICE_URL")
+		os.Exit(1)
+	}
+
+	client := &http.Client{Timeout: 5 * time.Second}
+
 	url := os.Getenv("DB_SERVICE_URL")
-	a := api.NewHandler(url, lg)
+	a := api.NewHandler(url, lg, client)
 
 	r := mux.NewRouter()
 	r.HandleFunc("/list", a.ListTasks).Methods("GET")

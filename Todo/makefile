@@ -1,14 +1,11 @@
 # Makefile
-.PHONY: test api-run db-run lint
+.PHONY: test run api-run db-run lint
 
 test:
 	go test ./... 
 
-api-run:
-	go run ./cmd/api/main.go
-
-db-run:
-	go run ./cmd/db_service/main.go
+run:
+	docker compose up -d --build
 
 lint:
 	golangci-lint run ./...

@@ -1,26 +1,20 @@
 package main
 
 import (
-	"Study/Todo/internal/dbservice"
-	"Study/Todo/internal/logger"
+	"ToDo/internal/dbservice"
+	"ToDo/internal/logger"
 	"context"
 	"fmt"
 	"net/http"
+	"os"
 
 	"github.com/gorilla/mux"
 	"github.com/joho/godotenv"
 )
 
 func main() {
-
 	dbctx, dbctxCancel := context.WithCancel(context.Background())
 	defer dbctxCancel()
-
-	err := godotenv.Load()
-	if err != nil {
-		fmt.Println("Env load err:", err)
-		return
-	}
 
 	lg, file, err := logger.NewLogger("db")
 	if err != nil {
@@ -30,10 +24,16 @@ func main() {
 
 	defer file.Close()
 
+	_ = godotenv.Load()
+	if os.Getenv("DATABASE_URL") == "" {
+		lg.Error("failed get env data, empty", "var", "DATABASE_URL")
+		os.Exit(1)
+	}
+
 	pool, err := dbservice.CreatePool(dbctx)
 	if err != nil {
-		lg.Error("Failed create pool", "err", err)
-		return
+		lg.Error("failed create pool", "err", err)
+		os.Exit(1)
 	}
 	defer pool.Close()
 
