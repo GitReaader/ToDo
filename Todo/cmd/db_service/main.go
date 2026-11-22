@@ -22,7 +22,9 @@ func main() {
 		return
 	}
 
-	defer file.Close()
+	defer func() {
+		_ = file.Close()
+	}()
 
 	_ = godotenv.Load()
 	if os.Getenv("DATABASE_URL") == "" {

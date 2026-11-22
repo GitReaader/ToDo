@@ -39,7 +39,9 @@ func (h *Handler) ListTasks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	defer resp.Body.Close()
+	defer func() {
+		_ = resp.Body.Close()
+	}()
 
 	if resp.StatusCode != http.StatusOK {
 		w.WriteHeader(resp.StatusCode)
@@ -84,7 +86,9 @@ func (h *Handler) DeleteTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	defer resp.Body.Close()
+	defer func() {
+		_ = resp.Body.Close()
+	}()
 
 	w.WriteHeader(resp.StatusCode)
 }
@@ -111,7 +115,9 @@ func (h *Handler) DoneTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	defer resp.Body.Close()
+	defer func() {
+		_ = resp.Body.Close()
+	}()
 
 	w.WriteHeader(resp.StatusCode)
 }
@@ -156,7 +162,9 @@ func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
 		h.lg.Error("failed get response", "err", err)
 		return
 	}
-	defer resp.Body.Close()
+	defer func() {
+		_ = resp.Body.Close()
+	}()
 
 	w.WriteHeader(resp.StatusCode)
 
