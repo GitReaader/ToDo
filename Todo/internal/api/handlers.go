@@ -9,21 +9,30 @@ import (
 )
 
 type Handler struct {
-	url string
-	lg  *slog.Logger
+	url    string
+	lg     *slog.Logger
+	client *http.Client
 }
 
-func NewHandler(url string, lg *slog.Logger) *Handler {
+func NewHandler(url string, lg *slog.Logger, client *http.Client) *Handler {
 	return &Handler{
-		url: url,
-		lg:  lg,
+		url:    url,
+		lg:     lg,
+		client: client,
 	}
 }
 
 func (h *Handler) ListTasks(w http.ResponseWriter, r *http.Request) {
 	var tasks []*TaskDTO
 
-	resp, err := http.Get(h.url + "/tasks")
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, h.url+"/tasks", nil)
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		h.lg.Error("err make list req", "err", err)
+		return
+	}
+
+	resp, err := h.client.Do(req)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		h.lg.Error("failed get info", "err", err)
@@ -34,7 +43,7 @@ func (h *Handler) ListTasks(w http.ResponseWriter, r *http.Request) {
 
 	if resp.StatusCode != http.StatusOK {
 		w.WriteHeader(resp.StatusCode)
-		h.lg.Error("failed get resp", "err", err)
+		h.lg.Error("failed get resp", "status", resp.StatusCode)
 		return
 	}
 
@@ -68,7 +77,7 @@ func (h *Handler) DeleteTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	resp, err := http.DefaultClient.Do(reqDel)
+	resp, err := h.client.Do(reqDel)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		h.lg.Error("failed get response", "err", err)
@@ -95,7 +104,7 @@ func (h *Handler) DoneTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	resp, err := http.DefaultClient.Do(reqDone)
+	resp, err := h.client.Do(reqDone)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		h.lg.Error("failed get response", "err", err)
@@ -110,8 +119,8 @@ func (h *Handler) DoneTask(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
 	var task CreateTaskRequest
 	if err := json.NewDecoder(r.Body).Decode(&task); err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		h.lg.Error("failed decode request", "err", err)
+		w.WriteHeader(http.StatusBadRequest)
+		h.lg.Info("failed decode request", "err", err)
 		return
 	}
 
@@ -141,7 +150,7 @@ func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
 
 	reqCreate.Header.Set("Content-Type", "application/json")
 
-	resp, err := http.DefaultClient.Do(reqCreate)
+	resp, err := h.client.Do(reqCreate)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		h.lg.Error("failed get response", "err", err)

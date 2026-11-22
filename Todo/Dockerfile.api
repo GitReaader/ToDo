@@ -1,0 +1,5 @@
+FROM golang:1.27.4-bookworm
+WORKDIR /app
+COPY . .
+RUN go build -o bin/api ./cmd/api/main.go
+CMD ["./bin/api"]

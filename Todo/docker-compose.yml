@@ -1,0 +1,56 @@
+services:
+  postgres:
+    image: postgres:19.0-bookworm
+    container_name: my-postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: 1111
+      POSTGRES_DB: postgres
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 4s
+      timeout: 3s
+      retries: 20
+  migrate:
+    image: migrate/migrate
+    volumes:
+      - ./migrations:/app/migrations
+    command:
+      - -path=/app/migrations
+      - -database=postgres://postgres:1111@postgres:5432/postgres?sslmode=disable
+      - up
+    depends_on: 
+      postgres:
+        condition: service_healthy
+  db_service:
+    build:
+      context: .
+      dockerfile: Dockerfile.dbservice
+    env_file:
+      - .env
+    ports:
+      - "8081:8081"
+    volumes:
+      - ./logs:/app/logs
+    depends_on: 
+      migrate:
+        condition: service_completed_successfully
+  api_service:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    env_file:
+      - .env
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./logs:/app/logs
+    depends_on: 
+      - db_service
+
+volumes:
+  pgdata:
