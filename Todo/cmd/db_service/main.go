@@ -10,6 +10,7 @@ import (
 
 	"github.com/gorilla/mux"
 	"github.com/joho/godotenv"
+	"github.com/redis/go-redis/v9"
 )
 
 func main() {
@@ -32,6 +33,11 @@ func main() {
 		os.Exit(1)
 	}
 
+	if os.Getenv("REDIS_URL") == "" {
+		lg.Error("failed get env data, empty", "var", "REDIS_URL")
+		os.Exit(1)
+	}
+
 	pool, err := dbservice.CreatePool(dbctx)
 	if err != nil {
 		lg.Error("failed create pool", "err", err)
@@ -39,7 +45,16 @@ func main() {
 	}
 	defer pool.Close()
 
-	h := dbservice.NewHandler(pool, lg)
+	rdb := redis.NewClient(&redis.Options{
+		Addr: os.Getenv("REDIS_URL"),
+	})
+
+	if err := rdb.Ping(dbctx).Err(); err != nil {
+		lg.Error("failed ping redis", "err", err)
+		os.Exit(1)
+	}
+
+	h := dbservice.NewHandler(pool, lg, rdb)
 
 	r := mux.NewRouter()
 	r.HandleFunc("/tasks", h.ListTasks).Methods("GET")

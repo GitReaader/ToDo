@@ -15,6 +15,7 @@ services:
       interval: 4s
       timeout: 3s
       retries: 20
+  
   migrate:
     image: migrate/migrate
     volumes:
@@ -26,6 +27,17 @@ services:
     depends_on: 
       postgres:
         condition: service_healthy
+
+  redis:
+    image: redis:8.12-rc3-alpine
+    container_name: redis
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+  
   db_service:
     build:
       context: .
@@ -36,9 +48,12 @@ services:
       - "8081:8081"
     volumes:
       - ./logs:/app/logs
-    depends_on: 
+    depends_on:
       migrate:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+  
   api_service:
     build:
       context: .

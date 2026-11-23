@@ -6,34 +6,63 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 )
 
 type Handler struct {
-	pool *pgxpool.Pool
-	lg   *slog.Logger
+	pool  *pgxpool.Pool
+	lg    *slog.Logger
+	cache *redis.Client
 }
 
-func NewHandler(pool *pgxpool.Pool, lg *slog.Logger) *Handler {
+func NewHandler(pool *pgxpool.Pool, lg *slog.Logger, cache *redis.Client) *Handler {
 	return &Handler{
-		pool: pool,
-		lg:   lg,
+		pool:  pool,
+		lg:    lg,
+		cache: cache,
 	}
 }
 
+const cacheKeyList = "list"
+
 func (h *Handler) ListTasks(w http.ResponseWriter, r *http.Request) {
-	tasks, err := ListTasks(r.Context(), h.pool)
+	res, err := h.cache.Get(r.Context(), cacheKeyList).Result()
+
+	if err == nil {
+		w.Header().Set("Content-Type", "application/json")
+		if _, err := w.Write([]byte(res)); err != nil {
+			h.lg.Error("failed write response", "err", err)
+		}
+		return
+	}
+	if !errors.Is(err, redis.Nil) {
+		h.lg.Warn("redis is not work", "err", err)
+	}
+
+	data, err := ListTasks(r.Context(), h.pool)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		h.lg.Error("err list tasks", "err", err)
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	readyData, err := json.Marshal(data)
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		h.lg.Error("failed convert tasks in byte", "err", err)
+		return
+	}
 
-	if err := json.NewEncoder(w).Encode(tasks); err != nil {
-		h.lg.Error("encode tasks", "err", err)
+	w.Header().Set("Content-Type", "application/json")
+	if _, err := w.Write(readyData); err != nil {
+		h.lg.Error("failed write response", "err", err)
+	}
+
+	if err := h.cache.Set(r.Context(), cacheKeyList, readyData, 10*time.Minute).Err(); err != nil {
+		h.lg.Warn("fail save in redis", "err", err)
 	}
 }
 
@@ -55,8 +84,11 @@ func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
 	if err := CreateTask(r.Context(), h.pool, newTask.Name, newTask.Description, newTask.Completed, newTask.CreatedAt); err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		h.lg.Error("err create task", "err", err)
-
 		return
+	}
+
+	if err := h.cache.Del(r.Context(), cacheKeyList).Err(); err != nil {
+		h.lg.Warn("failed delete tasks", "err", err)
 	}
 
 	w.WriteHeader(http.StatusCreated)
@@ -87,6 +119,10 @@ func (h *Handler) DeleteTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := h.cache.Del(r.Context(), cacheKeyList).Err(); err != nil {
+		h.lg.Warn("failed delete tasks", "id", id, "err", err)
+	}
+
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -111,6 +147,10 @@ func (h *Handler) DoneTask(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 		h.lg.Error("failed update task", "err", err, "id", id)
 		return
+	}
+
+	if err := h.cache.Del(r.Context(), cacheKeyList).Err(); err != nil {
+		h.lg.Warn("failed delete tasks", "id", id, "err", err)
 	}
 
 }
