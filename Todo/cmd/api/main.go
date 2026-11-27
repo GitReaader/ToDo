@@ -10,6 +10,7 @@ import (
 
 	"github.com/gorilla/mux"
 	"github.com/joho/godotenv"
+	"github.com/segmentio/kafka-go"
 )
 
 func main() {
@@ -31,8 +32,25 @@ func main() {
 
 	client := &http.Client{Timeout: 5 * time.Second}
 
+	if os.Getenv("KAFKA_URL") == "" {
+		lg.Error("failed get env data, empty", "var", "KAFKA_URL")
+		os.Exit(1)
+	}
+
+	producer := &kafka.Writer{
+		Addr:                   kafka.TCP(os.Getenv("KAFKA_URL")),
+		Topic:                  "kafka-events",
+		WriteTimeout:           3 * time.Second,
+		AllowAutoTopicCreation: true,
+		BatchTimeout:           10 * time.Millisecond,
+	}
+
+	defer func() {
+		_ = producer.Close()
+	}()
+
 	url := os.Getenv("DB_SERVICE_URL")
-	a := api.NewHandler(url, lg, client)
+	a := api.NewHandler(url, lg, client, producer)
 
 	r := mux.NewRouter()
 	r.HandleFunc("/list", a.ListTasks).Methods("GET")
