@@ -1,24 +1,52 @@
 package api
 
 import (
+	"ToDo/internal/events"
 	"bytes"
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
 	"net/url"
+	"time"
+
+	"github.com/segmentio/kafka-go"
 )
 
-type Handler struct {
-	url    string
-	lg     *slog.Logger
-	client *http.Client
+type MessageWriter interface {
+	WriteMessages(ctx context.Context, msgs ...kafka.Message) error
 }
 
-func NewHandler(url string, lg *slog.Logger, client *http.Client) *Handler {
+type Handler struct {
+	url      string
+	lg       *slog.Logger
+	client   *http.Client
+	producer MessageWriter
+}
+
+func NewHandler(url string, lg *slog.Logger, client *http.Client, producer MessageWriter) *Handler {
 	return &Handler{
-		url:    url,
-		lg:     lg,
-		client: client,
+		url:      url,
+		lg:       lg,
+		client:   client,
+		producer: producer,
+	}
+}
+
+func (h *Handler) sendEvent(ctx context.Context, action string) {
+	event := events.Event{
+		Timestamp: time.Now(),
+		Action:    action,
+	}
+
+	eventBy, err := json.Marshal(event)
+	if err != nil {
+		h.lg.Error("failed conv to bytes", "err", err)
+		return
+	}
+
+	if err := h.producer.WriteMessages(ctx, kafka.Message{Value: eventBy}); err != nil {
+		h.lg.Error("failed write message in kafka", "err", err)
 	}
 }
 
@@ -60,7 +88,12 @@ func (h *Handler) ListTasks(w http.ResponseWriter, r *http.Request) {
 
 	if err := json.NewEncoder(w).Encode(tasks); err != nil {
 		h.lg.Error("failed encode tasks", "err", err)
+	}
 
+	w.WriteHeader(resp.StatusCode)
+
+	if resp.StatusCode == http.StatusOK {
+		h.sendEvent(r.Context(), events.ActionList)
 	}
 }
 
@@ -91,6 +124,10 @@ func (h *Handler) DeleteTask(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	w.WriteHeader(resp.StatusCode)
+
+	if resp.StatusCode == http.StatusNoContent {
+		h.sendEvent(r.Context(), events.ActionDelete)
+	}
 }
 
 func (h *Handler) DoneTask(w http.ResponseWriter, r *http.Request) {
@@ -120,6 +157,10 @@ func (h *Handler) DoneTask(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	w.WriteHeader(resp.StatusCode)
+
+	if resp.StatusCode == http.StatusOK {
+		h.sendEvent(r.Context(), events.ActionDone)
+	}
 }
 
 func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
@@ -168,4 +209,7 @@ func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
 
 	w.WriteHeader(resp.StatusCode)
 
+	if resp.StatusCode == http.StatusCreated {
+		h.sendEvent(r.Context(), events.ActionCreate)
+	}
 }
