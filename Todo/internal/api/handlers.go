@@ -2,15 +2,17 @@ package api
 
 import (
 	"ToDo/internal/events"
-	"bytes"
+	"ToDo/internal/pb"
 	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
-	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/segmentio/kafka-go"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type MessageWriter interface {
@@ -18,19 +20,34 @@ type MessageWriter interface {
 }
 
 type Handler struct {
-	url      string
 	lg       *slog.Logger
-	client   *http.Client
 	producer MessageWriter
+	tasks    pb.TaskServiceClient
 }
 
-func NewHandler(url string, lg *slog.Logger, client *http.Client, producer MessageWriter) *Handler {
+func NewHandler(lg *slog.Logger, producer MessageWriter, tasks pb.TaskServiceClient) *Handler {
 	return &Handler{
-		url:      url,
 		lg:       lg,
-		client:   client,
 		producer: producer,
+		tasks:    tasks,
 	}
+}
+
+func toTaskDTO(t *pb.Task) *TaskDTO {
+	task := &TaskDTO{
+		ID:          int(t.GetId()),
+		Name:        t.GetName(),
+		Description: t.GetDescription(),
+		Completed:   t.GetCompleted(),
+		CreatedAt:   t.GetCreatedAt().AsTime(),
+	}
+
+	if t.GetCompletedAt() != nil {
+		taskCompletedAt := t.GetCompletedAt().AsTime()
+		task.CompletedAt = &taskCompletedAt
+	}
+
+	return task
 }
 
 func (h *Handler) sendEvent(ctx context.Context, action string) {
@@ -50,38 +67,30 @@ func (h *Handler) sendEvent(ctx context.Context, action string) {
 	}
 }
 
+func (h *Handler) grpcStatusToHTTP(statusCodes codes.Code) int {
+	switch statusCodes {
+	case codes.NotFound:
+		return http.StatusNotFound
+	case codes.InvalidArgument:
+		return http.StatusBadRequest
+	default:
+		return http.StatusInternalServerError
+	}
+
+}
+
 func (h *Handler) ListTasks(w http.ResponseWriter, r *http.Request) {
 	var tasks []*TaskDTO
 
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, h.url+"/tasks", nil)
+	resp, err := h.tasks.ListTasks(r.Context(), &pb.ListTasksRequest{})
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		h.lg.Error("err make list req", "err", err)
+		w.WriteHeader(h.grpcStatusToHTTP(status.Code(err)))
+		h.lg.Error("failed get resp", "err", err)
 		return
 	}
 
-	resp, err := h.client.Do(req)
-	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		h.lg.Error("failed get info", "err", err)
-		return
-	}
-
-	defer func() {
-		_ = resp.Body.Close()
-	}()
-
-	if resp.StatusCode != http.StatusOK {
-		w.WriteHeader(resp.StatusCode)
-		h.lg.Error("failed get resp", "status", resp.StatusCode)
-		return
-	}
-
-	if err := json.NewDecoder(resp.Body).Decode(&tasks); err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		h.lg.Error("failed decode", "err", err)
-
-		return
+	for _, t := range resp.Tasks {
+		tasks = append(tasks, toTaskDTO(t))
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -90,11 +99,8 @@ func (h *Handler) ListTasks(w http.ResponseWriter, r *http.Request) {
 		h.lg.Error("failed encode tasks", "err", err)
 	}
 
-	w.WriteHeader(resp.StatusCode)
+	h.sendEvent(r.Context(), events.ActionList)
 
-	if resp.StatusCode == http.StatusOK {
-		h.sendEvent(r.Context(), events.ActionList)
-	}
 }
 
 func (h *Handler) DeleteTask(w http.ResponseWriter, r *http.Request) {
@@ -105,29 +111,22 @@ func (h *Handler) DeleteTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reqDel, err := http.NewRequestWithContext(r.Context(), http.MethodDelete, h.url+"/tasks?id="+url.QueryEscape(idStr), nil)
+	id, err := strconv.Atoi(idStr)
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		h.lg.Error("err make del req", "err", err)
+		w.WriteHeader(http.StatusBadRequest)
+		h.lg.Info("failed convert id", "err", err)
 		return
 	}
 
-	resp, err := h.client.Do(reqDel)
+	_, err = h.tasks.DeleteTask(r.Context(), &pb.DeleteTaskRequest{Id: int64(id)})
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		h.lg.Error("failed get response", "err", err)
+		h.lg.Error("failed delete task", "err", err)
+		w.WriteHeader(h.grpcStatusToHTTP(status.Code(err)))
 		return
 	}
 
-	defer func() {
-		_ = resp.Body.Close()
-	}()
-
-	w.WriteHeader(resp.StatusCode)
-
-	if resp.StatusCode == http.StatusNoContent {
-		h.sendEvent(r.Context(), events.ActionDelete)
-	}
+	h.sendEvent(r.Context(), events.ActionDelete)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *Handler) DoneTask(w http.ResponseWriter, r *http.Request) {
@@ -138,29 +137,22 @@ func (h *Handler) DoneTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reqDone, err := http.NewRequestWithContext(r.Context(), http.MethodPatch, h.url+"/tasks?id="+url.QueryEscape(idStr), nil)
+	id, err := strconv.Atoi(idStr)
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		h.lg.Error("err make done req", "err", err)
+		w.WriteHeader(http.StatusBadRequest)
+		h.lg.Info("failed convert id", "err", err)
 		return
 	}
 
-	resp, err := h.client.Do(reqDone)
+	_, err = h.tasks.DoneTask(r.Context(), &pb.DoneTaskRequest{Id: int64(id)})
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		h.lg.Error("failed get response", "err", err)
+		h.lg.Error("failed done task", "err", err)
+		w.WriteHeader(h.grpcStatusToHTTP(status.Code(err)))
 		return
 	}
 
-	defer func() {
-		_ = resp.Body.Close()
-	}()
-
-	w.WriteHeader(resp.StatusCode)
-
-	if resp.StatusCode == http.StatusOK {
-		h.sendEvent(r.Context(), events.ActionDone)
-	}
+	h.sendEvent(r.Context(), events.ActionDone)
+	w.WriteHeader(http.StatusOK)
 }
 
 func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
@@ -178,38 +170,13 @@ func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	taskBy, err := json.Marshal(task)
+	_, err = h.tasks.CreateTask(r.Context(), &pb.CreateTaskRequest{Name: task.Name, Description: task.Description})
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		h.lg.Error("failed conv to bytes", "err", err)
+		h.lg.Error("failed create task", "err", err)
+		w.WriteHeader(h.grpcStatusToHTTP(status.Code(err)))
 		return
 	}
 
-	taskReady := bytes.NewReader(taskBy)
-
-	reqCreate, err := http.NewRequestWithContext(r.Context(), http.MethodPost, h.url+"/tasks", taskReady)
-	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		h.lg.Error("err make create req", "err", err)
-
-		return
-	}
-
-	reqCreate.Header.Set("Content-Type", "application/json")
-
-	resp, err := h.client.Do(reqCreate)
-	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		h.lg.Error("failed get response", "err", err)
-		return
-	}
-	defer func() {
-		_ = resp.Body.Close()
-	}()
-
-	w.WriteHeader(resp.StatusCode)
-
-	if resp.StatusCode == http.StatusCreated {
-		h.sendEvent(r.Context(), events.ActionCreate)
-	}
+	h.sendEvent(r.Context(), events.ActionCreate)
+	w.WriteHeader(http.StatusCreated)
 }

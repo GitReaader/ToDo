@@ -1,0 +1,57 @@
+syntax = "proto3";
+
+package tasks;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "ToDo/internal/pb";
+
+message DeleteTaskRequest {
+    int64 id = 1;
+}
+
+message DeleteTaskResponse {
+
+}
+
+message DoneTaskRequest {
+    int64 id = 1;
+}
+
+message DoneTaskResponse {
+
+}
+
+message CreateTaskRequest {
+    string name = 1;
+    string description = 2;
+}
+
+message CreateTaskResponse {
+
+}
+
+message ListTasksRequest {
+
+}
+
+message Task {
+    int64 id = 1;
+    string name = 2;
+    string description = 3;
+    bool completed = 4;
+    google.protobuf.Timestamp created_at = 5;
+    google.protobuf.Timestamp completed_at = 6;
+}
+
+message ListTasksResponse {
+    repeated Task tasks = 1;
+}
+
+
+service TaskService {
+    rpc DeleteTask(DeleteTaskRequest) returns (DeleteTaskResponse);
+    rpc DoneTask(DoneTaskRequest) returns (DoneTaskResponse);
+    rpc CreateTask(CreateTaskRequest) returns (CreateTaskResponse);
+    rpc ListTasks(ListTasksRequest) returns(ListTasksResponse);
+}
