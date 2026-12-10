@@ -80,14 +80,14 @@ func (h *Handler) grpcStatusToHTTP(statusCodes codes.Code) int {
 }
 
 func (h *Handler) ListTasks(w http.ResponseWriter, r *http.Request) {
-	var tasks []*TaskDTO
-
 	resp, err := h.tasks.ListTasks(r.Context(), &pb.ListTasksRequest{})
 	if err != nil {
 		w.WriteHeader(h.grpcStatusToHTTP(status.Code(err)))
 		h.lg.Error("failed get resp", "err", err)
 		return
 	}
+
+	tasks := make([]*TaskDTO, 0, len(resp.Tasks))
 
 	for _, t := range resp.Tasks {
 		tasks = append(tasks, toTaskDTO(t))

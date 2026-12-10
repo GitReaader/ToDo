@@ -73,22 +73,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	/*
-		OLD HTTP SERVER, NOW USING GRPC
-
-		h := dbservice.NewHandler(pool, lg, rdb)
-
-		r := mux.NewRouter()
-		r.HandleFunc("/tasks", h.ListTasks).Methods("GET")
-		r.HandleFunc("/tasks", h.CreateTask).Methods("POST")
-		r.HandleFunc("/tasks", h.DoneTask).Methods("PATCH").Queries("id", "{id}")
-		r.HandleFunc("/tasks", h.DeleteTask).Methods("DELETE").Queries("id", "{id}")
-
-		if err := http.ListenAndServe(":8081", logger.Logging(r, lg)); err != nil {
-			lg.Error("failed to start server", "err", err)
-		}
-	*/
-
 	listener, err := net.Listen("tcp", ":8081")
 	if err != nil {
 		lg.Error("failed to listen", "err", err)
