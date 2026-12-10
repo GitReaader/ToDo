@@ -7,9 +7,9 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: 1111
-      POSTGRES_DB: postgres
+      POSTGRES_USER: $POSTGRES_USER
+      POSTGRES_PASSWORD: $POSTGRES_PASSWORD
+      POSTGRES_DB: $POSTGRES_DB
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 4s
@@ -22,7 +22,7 @@ services:
       - ./migrations:/app/migrations
     command:
       - -path=/app/migrations
-      - -database=postgres://postgres:1111@postgres:5432/postgres?sslmode=disable
+      - -database=$MIGRATION_CONN
       - up
     depends_on: 
       postgres:
@@ -99,9 +99,12 @@ services:
       - "8080:8080"
     volumes:
       - ./logs:/app/logs
-    depends_on: 
+    depends_on:
+      db_service:
+        condition: service_started
       kafka-init:
         condition: service_completed_successfully
+      
       
   worker_service:
     build:

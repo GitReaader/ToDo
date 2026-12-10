@@ -3,6 +3,7 @@ package main
 import (
 	"ToDo/internal/api"
 	"ToDo/internal/logger"
+	"ToDo/internal/pb"
 	"fmt"
 	"net/http"
 	"os"
@@ -11,6 +12,8 @@ import (
 	"github.com/gorilla/mux"
 	"github.com/joho/godotenv"
 	"github.com/segmentio/kafka-go"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 )
 
 func main() {
@@ -30,8 +33,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	client := &http.Client{Timeout: 5 * time.Second}
-
 	if os.Getenv("KAFKA_URL") == "" {
 		lg.Error("failed get env data, empty", "var", "KAFKA_URL")
 		os.Exit(1)
@@ -50,7 +51,19 @@ func main() {
 	}()
 
 	url := os.Getenv("DB_SERVICE_URL")
-	a := api.NewHandler(url, lg, client, producer)
+	conn, err := grpc.NewClient(url, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		lg.Error("failed to create grpc client", "err", err)
+		os.Exit(1)
+	}
+
+	defer func() {
+		_ = conn.Close()
+	}()
+
+	cli := pb.NewTaskServiceClient(conn)
+
+	a := api.NewHandler(lg, producer, cli)
 
 	r := mux.NewRouter()
 	r.HandleFunc("/list", a.ListTasks).Methods("GET")
@@ -61,4 +74,5 @@ func main() {
 	if err := http.ListenAndServe(":8080", logger.Logging(r, lg)); err != nil {
 		lg.Error("failed to start server", "err", err)
 	}
+
 }

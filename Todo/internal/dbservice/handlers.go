@@ -88,7 +88,7 @@ func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.cache.Del(r.Context(), cacheKeyList).Err(); err != nil {
-		h.lg.Warn("failed delete tasks", "err", err)
+		h.lg.Warn("failed clear cache", "err", err)
 	}
 
 	w.WriteHeader(http.StatusCreated)
@@ -150,7 +150,7 @@ func (h *Handler) DoneTask(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.cache.Del(r.Context(), cacheKeyList).Err(); err != nil {
-		h.lg.Warn("failed delete tasks", "id", id, "err", err)
+		h.lg.Warn("failed clear cache", "id", id, "err", err)
 	}
 
 }

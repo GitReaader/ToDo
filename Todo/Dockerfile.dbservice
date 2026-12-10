@@ -1,5 +1,11 @@
-FROM golang:1.27.4-bookworm
+FROM golang:1.27.4-bookworm AS builder
 WORKDIR /app
+COPY go.mod go.sum ./
+RUN go mod download
 COPY . .
-RUN go build -o bin/db ./cmd/db_service/main.go
-CMD ["./bin/db"]
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o bin/db_service ./cmd/db_service/main.go
+
+FROM alpine:3.24
+WORKDIR /app
+COPY --from=builder /app/bin/db_service ./bin/db_service
+CMD ["./bin/db_service"]

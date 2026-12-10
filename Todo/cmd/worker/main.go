@@ -6,13 +6,15 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/segmentio/kafka-go"
 )
 
 func main() {
-	wrkrCtx, wrkrCtxCancel := context.WithCancel(context.Background())
-	defer wrkrCtxCancel()
+	sysCtx, sysCtxCancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer sysCtxCancel()
 
 	lg, file, err := logger.NewLogger("worker")
 	if err != nil {
@@ -40,6 +42,6 @@ func main() {
 	}()
 
 	c := worker.NewHandler(lg, consumer)
-	c.ReadEvents(wrkrCtx)
+	c.ReadEvents(sysCtx)
 
 }
